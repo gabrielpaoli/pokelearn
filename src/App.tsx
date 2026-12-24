@@ -18,9 +18,25 @@ type RequestState =
 
 type ProgressState = { status: 'ready'; completed: CompletedPokemon[] } | { status: 'error' }
 
-function initialProgress(): ProgressState {
+export interface ProgressStore {
+  read(): CompletedPokemon[]
+  capture(entry: CompletedPokemon): void
+  reset(): void
+  subscribe?(listener: () => void): () => void
+}
+
+const localStore: ProgressStore = {
+  read: readProgress,
+  capture(entry) {
+    const entries = readProgress()
+    if (!entries.some((item) => item.identifier === entry.identifier)) saveProgress([...entries, entry])
+  },
+  reset: clearProgress,
+}
+
+function initialProgress(store: ProgressStore): ProgressState {
   try {
-    return { status: 'ready', completed: readProgress() }
+    return { status: 'ready', completed: store.read() }
   } catch (error) {
     console.error('No se pudo leer el progreso:', error)
     return { status: 'error' }
@@ -166,7 +182,7 @@ function CollectionCatalog({ completed }: { completed: CompletedPokemon[] }) {
   </>
 }
 
-export default function App() {
+export function Game({ store = localStore }: { store?: ProgressStore }) {
   const [hash, setHash] = useState(() => window.location.hash)
   const page = hash === '#/equipo' ? 'team' : hash.startsWith('#/equipo/') ? 'detail' : 'adventure'
   const [round, setRound] = useState(0)
@@ -178,7 +194,7 @@ export default function App() {
   const [questionIndex, setQuestionIndex] = useState(0)
   const [answered, setAnswered] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
-  const [progress, setProgress] = useState<ProgressState>(initialProgress)
+  const [progress, setProgress] = useState<ProgressState>(() => initialProgress(store))
   const [saveError, setSaveError] = useState('')
   const [resetError, setResetError] = useState('')
   const [confirmReset, setConfirmReset] = useState(false)
@@ -188,10 +204,13 @@ export default function App() {
   const loader = useRef(createAdventureLoader())
   const selectedPokemon = useRef<Selection | null>(null)
 
+  useEffect(() => store.subscribe?.(() => setProgress(initialProgress(store))), [store])
+
   useEffect(() => {
     function updatePage() {
       setHash(window.location.hash)
     }
+
     window.addEventListener('hashchange', updatePage)
     return () => window.removeEventListener('hashchange', updatePage)
   }, [])
@@ -205,7 +224,7 @@ export default function App() {
     async function fetchPokemon() {
       let completed: CompletedPokemon[]
       try {
-        completed = readProgress()
+        completed = store.read()
       } catch (error) {
         if (active) {
           console.error('No se pudo leer el progreso:', error)
@@ -242,7 +261,7 @@ export default function App() {
       clearTimeout(timeout)
       controller.abort()
     }
-  }, [round, attempt, progress.status])
+  }, [round, attempt, progress.status, store])
 
   useEffect(() => {
     if (page !== 'adventure') teamHeading.current?.focus()
@@ -253,6 +272,13 @@ export default function App() {
     if (stage === 'write') input.current?.focus()
     else heading.current?.focus()
   }, [page, stage, questionIndex, request.status])
+
+  useEffect(() => {
+    if (progress.status === 'ready' && request.status === 'ready' && stage !== 'complete' &&
+        progress.completed.some((entry) => entry.identifier === request.selection.identifier)) {
+      nextPokemon()
+    }
+  }, [progress, request, stage])
 
   function checkName(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -282,17 +308,14 @@ export default function App() {
   function capturePokemon() {
     if (request.status !== 'ready') return
     try {
-      const completed = readProgress()
-      if (!completed.some((entry) => entry.identifier === request.selection.identifier)) {
-        completed.push({
-          identifier: request.selection.identifier,
-          species: request.selection.species,
-          varieties: request.selection.varieties,
-          region: request.selection.region.name,
-          pokemon: request.pokemon,
-        })
-        saveProgress(completed)
-      }
+      store.capture({
+        identifier: request.selection.identifier,
+        species: request.selection.species,
+        varieties: request.selection.varieties,
+        region: request.selection.region.name,
+        pokemon: request.pokemon,
+      })
+      const completed = store.read()
       setProgress({ status: 'ready', completed })
       setSaveError('')
     } catch (error) {
@@ -328,7 +351,7 @@ export default function App() {
 
   function resetProgress() {
     try {
-      clearProgress()
+      store.reset()
       selectedPokemon.current = null
       setProgress({ status: 'ready', completed: [] })
       setSaveError('')
@@ -389,7 +412,7 @@ export default function App() {
           {progress.status === 'error' && <div className="status-panel" role="alert">
             <h2>No pudimos leer tu progreso</h2>
             <p>Revisá el almacenamiento del navegador. Podés volver a intentar o reiniciar el progreso guardado.</p>
-            <button className="primary-button" onClick={() => setProgress(initialProgress())}>Volver a intentar <span aria-hidden="true">↻</span></button>
+            <button className="primary-button" onClick={() => setProgress(initialProgress(store))}>Volver a intentar <span aria-hidden="true">↻</span></button>
             <a className="team-link" href="#/equipo">Ir a mi equipo para reiniciar</a>
           </div>}
           {progress.status === 'ready' && <>
@@ -493,7 +516,7 @@ export default function App() {
             <div><span className="eyebrow">TU COLECCIÓN</span><h2 id="collection-title">Pokémon capturados</h2></div>
             <span>{progress.status === 'ready' ? `${completed.length} ${completed.length === 1 ? 'forma capturada' : 'formas capturadas'}` : 'Progreso no disponible'}</span>
           </div>
-          <p>Tu progreso se guarda en este navegador. Cada forma cuenta por separado.</p>
+          <p>Cada forma cuenta por separado.</p>
           {progress.status === 'ready' && <CollectionCatalog completed={completed} />}
           {!confirmReset
             ? <button className="secondary-button" onClick={() => { setResetError(''); setConfirmReset(true) }}>Reiniciar progreso</button>
@@ -537,3 +560,5 @@ export default function App() {
     </div>
   )
 }
+
+export default Game

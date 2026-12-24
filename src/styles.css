@@ -21,6 +21,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 h1, h2, h3, .brand { font-family: 'Outfit', sans-serif; }
 h2:focus { outline: none; }
 .app-shell { max-width: 1160px; margin: 0 auto; padding: 0 40px; }
+.account-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; padding: 10px 20px; background: #e7eddc; color: #315a40; font-size: 12px; }
+.status-panel .secondary-button { margin-top: 12px; }
 .header { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 29px 0; border-bottom: 1px solid #e4e1d5; }
 .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; font-weight: 800; font-size: 30px; letter-spacing: -1.2px; }
 .brand-accent { color: #52816a; }

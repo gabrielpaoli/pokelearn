@@ -1,7 +1,7 @@
 # PokéLearn
 
 Una aventura de lectura en español, hecha con React, TypeScript y PokéAPI.
-Sin cuentas, servidor propio, publicidad ni límite de tiempo.
+Usa una cuenta de Google y Supabase para guardar el progreso. Sin publicidad ni límite de tiempo.
 
 ## Cómo se juega
 
@@ -29,17 +29,24 @@ generación en que debutó; todas sus formas cuentan allí, incluso si una forma
 es originaria de otra región. El indicador regional cuenta especies completas
 (todas sus formas), mientras que el equipo cuenta formas individuales.
 
-El progreso se guarda localmente en el navegador al completar cada Pokémon.
-Al recargar se recupera el equipo y continúa por la primera región
-incompleta. No se sincroniza entre dispositivos ni navegadores y puede perderse
-si se borran los datos del sitio o se usa navegación privada. El avance de una
-actividad sin terminar no se guarda. Desde **Mi equipo** se puede reiniciar
-el progreso, previa confirmación. Al terminar todas las regiones se muestra
-una celebración y no se repiten Pokémon automáticamente.
+Cada cuenta tiene su propio progreso en Supabase y una copia local para guardar
+capturas pendientes si falla la conexión. La app reintenta sincronizarlas; no
+borres los datos del navegador ni cierres una ventana privada antes de que
+termine la sincronización. En el primer acceso desde un dispositivo se necesita
+conexión. Para cargar nuevos Pokémon y sus imágenes también se necesita PokéAPI.
+Si se reinicia el progreso en otro dispositivo mientras hay cambios pendientes,
+la app pide decidir cómo resolver el conflicto. Desde **Mi equipo** se puede
+reiniciar el progreso, previa confirmación. El avance de una actividad sin
+terminar no se guarda. Al terminar todas las regiones se muestra una celebración
+y no se repiten Pokémon automáticamente.
+
+Al iniciar sesión por primera vez en un navegador con capturas de una versión
+anterior, se pregunta si se quieren incorporar a la cuenta. Las capturas
+originales permanecen en el navegador aunque se decida no importarlas.
 
 El equipo usa la ruta `#/equipo` y cada ficha usa `#/equipo/<identificador>`,
 compatibles con GitHub Pages: pueden abrirse directamente o recargarse sin un
-servidor propio. Cada ficha muestra los datos guardados en ese navegador.
+servidor propio. Las fichas corresponden a la cuenta con sesión iniciada.
 
 El color proviene de la clasificación de la Pokédex, no necesariamente de
 todos los colores del dibujo. Si falta la descripción en español, se indica
@@ -55,6 +62,35 @@ la forma en español, se utiliza su identificador de PokéAPI.
 ## Desarrollo
 
 Requiere Node.js **22.22.2 o superior** (se recomienda Node.js 24) y npm.
+
+### Configurar Supabase y Google
+
+1. En Supabase, creá o elegí un proyecto y ejecutá una sola vez el SQL de
+   [pokelearn.sql](supabase/pokelearn.sql) en el editor SQL. En el proyecto ya
+   configurado para esta aplicación, las migraciones ya fueron aplicadas.
+2. En Google Cloud, configurá la pantalla de consentimiento y creá un cliente
+   OAuth de tipo aplicación web. Agregá como URI de redirección autorizada
+   `https://<referencia-del-proyecto>.supabase.co/auth/v1/callback`.
+   Si la aplicación de Google está en modo de prueba, agregá las cuentas de
+   Google que vayan a usarla como usuarios de prueba.
+3. En Supabase → Authentication → Sign In / Providers → Google, activá el
+   proveedor y configurá el ID y el secreto del cliente de Google. El secreto
+   solo se carga en Supabase: no lo escribas en el código ni lo publiques.
+4. En Supabase → Authentication → URL Configuration, configurá la Site URL
+   como `https://gabrielpaoli.github.io/pokelearn/` y agregá esa dirección y
+   `http://localhost:5173/` a las Redirect URLs. Agregá también la URL local
+   exacta que uses si el puerto o el host son distintos.
+5. Creá un archivo `.env.local` en la raíz con la URL del proyecto y su clave
+   **publishable** (o `anon` heredada), disponibles en Connect / API Keys:
+
+   ```dotenv
+   VITE_SUPABASE_URL=https://<referencia-del-proyecto>.supabase.co
+   VITE_SUPABASE_PUBLISHABLE_KEY=<clave-publicable>
+   ```
+
+   Ambas se incluyen en el código del navegador y no son secretas. No uses
+   claves `secret` ni `service_role`: las funciones de la base autorizan la
+   cuenta autenticada y bloquean el acceso directo a la tabla.
 
 ```bash
 npm ci
@@ -78,11 +114,15 @@ si falla, las capturas guardadas siguen disponibles y se puede reintentar.
 ## Publicar en GitHub Pages
 
 1. Subir el proyecto a la rama `main` del repositorio de GitHub.
-2. En **Settings → Pages → Build and deployment**, elegir **GitHub Actions**.
-3. El workflow [deploy.yml](.github/workflows/deploy.yml) ejecuta las pruebas,
+2. En **Settings → Secrets and variables → Actions → Variables**, crear
+   `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` con los mismos valores
+   públicos usados localmente. Sin ellas la publicación falla para evitar subir
+   una app sin configuración.
+3. En **Settings → Pages → Build and deployment**, elegir **GitHub Actions**.
+4. El workflow [deploy.yml](.github/workflows/deploy.yml) ejecuta las pruebas,
    compila y publica automáticamente con cada push a `main`. También puede
    ejecutarse manualmente desde **Actions → Deploy to GitHub Pages**.
-4. Para este repositorio, la dirección será
+5. Para este repositorio, la dirección será
    `https://gabrielpaoli.github.io/pokelearn/`.
 
 Vite genera rutas relativas (`base: './'`), por lo que la app funciona en el

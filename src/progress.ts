@@ -42,8 +42,7 @@ function isCompletedPokemon(value: unknown): value is CompletedPokemon {
     value.varieties.includes(value.identifier) && isPokemon(value.pokemon)
 }
 
-export function readProgress(): CompletedPokemon[] {
-  const saved = localStorage.getItem(storageKey)
+export function parseProgress(saved: string | null): CompletedPokemon[] {
   if (saved === null) return []
   const data: unknown = JSON.parse(saved)
   if (!isRecord(data) || data.version !== 1 || !Array.isArray(data.completed) ||
@@ -52,6 +51,10 @@ export function readProgress(): CompletedPokemon[] {
     throw new Error('El progreso guardado tiene un formato desconocido.')
   }
   return data.completed
+}
+
+export function readProgress(): CompletedPokemon[] {
+  return parseProgress(localStorage.getItem(storageKey))
 }
 
 export function saveProgress(completed: CompletedPokemon[]): void {
