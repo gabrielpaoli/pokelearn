@@ -106,7 +106,39 @@ input::placeholder { color: #949b8d; font-size: 15px; }
 .review-facts { width: 100%; margin-top: 21px; }
 summary { font-size: 12px; color: #4a7052; padding: 10px 0; }
 .review-facts .facts { margin-top: 6px; margin-bottom: 0; }
-.capture-ball { width: 70px; height: 70px; margin: 0 0 25px; animation: capture 700ms ease-out; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.letter-board { width: 100%; }
+.letter-slots { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; margin-bottom: 18px; }
+.letter-word { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.letter-slot { display: grid; place-items: center; width: 30px; height: 40px; border-bottom: 3px solid #9eb697; font-size: 24px; font-weight: 700; }
+.letter-tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.letter-tile { width: 48px; height: 52px; border: 1.5px solid #cdd9c3; border-bottom-width: 4px; border-radius: 10px; background: #fffefa; color: #263d35; font-size: 24px; font-weight: 700; touch-action: manipulation; }
+.letter-tile:disabled { opacity: 0.2; }
+.letter-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 14px 0; }
+.secondary-button:disabled { opacity: 0.45; }
+.mode-toggle { display: block; margin: 12px auto 0; padding: 8px; border: 0; background: none; color: #32664d; font-size: 12px; font-weight: 700; }
+.cry-button { margin-bottom: 14px; }
+.cry-button[aria-pressed="true"] { background: #e7eddc; border-color: #32664d; }
+.companion { display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 18px; }
+.companion-image { flex-shrink: 0; width: 64px; height: 64px; object-fit: contain; text-align: center; }
+.companion p { margin: 0; padding: 10px 14px; border-radius: 14px; background: #f3f5e9; font-size: 14px; line-height: 1.5; }
+.companion strong { display: block; font-size: 11px; color: #52705a; }
+.medal-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; list-style: none; padding: 0; }
+.medal { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px; border: 1.5px solid #e3c36a; border-radius: 12px; background: #fdf4d9; font-size: 12px; text-align: center; }
+.medal-locked { border-color: #deded9; background: #f5f5f2; color: #656b65; }
+.medal-icon { font-size: 34px; }
+.medal-locked .medal-icon { filter: grayscale(1); opacity: 0.5; }
+.badge-image { display: grid; place-items: center; width: 64px; height: 64px; object-fit: contain; font-size: 34px; }
+.medal-locked .badge-image { filter: brightness(0); opacity: 0.2; }
+.gym-link { margin-top: 6px; padding: 8px; border-radius: 8px; background: #32664d; color: white; font-weight: 700; text-decoration: none; }
+.gym-card { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 520px; margin: 0 auto 40px; padding: 28px 24px; background: #fffdf7; border: 1px solid #e2e5d7; border-radius: 18px; text-align: center; }
+.gym-card > h2 { margin: 0; }
+.gym-card .badge-image { width: 120px; height: 120px; }
+a.new-medal { display: block; text-decoration: none; }
+.new-medal { width: 100%; margin: 0 0 14px; padding: 14px; border: 1.5px solid #e3c36a; border-radius: 10px; background: #fdf4d9; font-size: 14px; font-weight: 700; }
+.confetti { position: fixed; inset: 0; z-index: 10; overflow: hidden; pointer-events: none; }
+.confetti > span { position: absolute; top: -20px; width: 9px; height: 15px; animation: confetti 2.5s ease-in forwards; }
+.capture-ball { width: 70px; height: 70px; margin: 0 0 25px; animation: capture 1.8s ease-out; }
 .capture-ball::after { width: 23px; height: 23px; top: 21px; left: 21px; }
 .team-link { display: inline-block; color: #32664d; font-size: 13px; font-weight: 700; margin-top: 16px; text-decoration: none; }
 .team-link:hover { text-decoration: underline; }
@@ -174,13 +206,14 @@ footer a { text-decoration: none; }
 footer a:hover { text-decoration: underline; }
 footer > span:last-child { flex-basis: 100%; font-size: 9px; color: #778170; }
 @keyframes wobble { 0%, 100% { transform: rotate(-18deg); } 50% { transform: rotate(18deg); } }
-@keyframes capture { 0% { transform: rotate(-60deg) scale(0.5); opacity: 0; } 70% { transform: rotate(12deg) scale(1.1); opacity: 1; } 100% { transform: rotate(-18deg) scale(1); } }
+@keyframes capture { 0% { transform: scale(0.3); opacity: 0; } 20% { transform: scale(1.2); opacity: 1; } 35% { transform: rotate(-45deg); } 50% { transform: rotate(20deg); } 65% { transform: rotate(-40deg); } 80% { transform: rotate(5deg); } 90% { transform: rotate(-18deg) scale(1.25); } 100% { transform: rotate(-18deg) scale(1); } }
+@keyframes confetti { to { transform: translate(30px, 105vh) rotate(720deg); } }
 @media (min-width: 1400px) { .intro { padding-top: 54px; } .adventure-card { min-height: 500px; } }
 @media (max-width: 760px) {
   .app-shell { padding: 0 20px; max-width: 600px; }
   .header { padding: 20px 0; gap: 12px; flex-wrap: wrap; }
   .site-nav { order: 3; width: 100%; justify-content: center; }
-  .site-nav a { flex: 1; text-align: center; }
+  .site-nav a { flex: 1; text-align: center; padding-inline: 6px; }
   .brand { font-size: 27px; }
   .score { padding: 7px 10px; }
   .score-label { font-size: 10px; }
@@ -217,4 +250,5 @@ footer > span:last-child { flex-basis: 100%; font-size: 9px; color: #778170; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  .confetti { display: none; }
 }

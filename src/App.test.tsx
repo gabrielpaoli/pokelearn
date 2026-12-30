@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import App from './App'
 import { loadPokemon } from './pokemon'
 import { loadCatalog } from './catalog'
+import { celebrate } from './celebration'
 import type { Pokemon } from './pokemon'
 import type { Selection } from './adventure'
 import type { CompletedPokemon } from './progress'
@@ -24,6 +25,8 @@ vi.mock('./adventure', async (importOriginal) => {
 })
 
 vi.mock('./catalog', () => ({ loadCatalog: vi.fn() }))
+
+vi.mock('./celebration', () => ({ celebrate: vi.fn(), playCry: vi.fn(), Confetti: () => null }))
 
 const pokemon: Pokemon = {
   resourceId: 25, id: 25, name: 'Pikachu', formName: null,
@@ -52,6 +55,7 @@ function currentAnswer(): string {
 beforeEach(() => {
   window.history.replaceState(null, '', '/')
   localStorage.clear()
+  localStorage.setItem('pokelearn-write-mode', 'keyboard')
   vi.mocked(loadPokemon).mockReset().mockResolvedValue(pokemon)
   vi.mocked(loadCatalog).mockReset().mockResolvedValue([
     { identifier: 'pikachu', region: 'Kanto', generation: 1, id: 25, name: 'Pikachu', formName: null, image: pokemon.image },
@@ -105,6 +109,7 @@ it('exige el nombre y todas las respuestas correctas antes de avanzar a otro Pok
   }
   expect(screen.getByRole('heading', { name: '¡Capturaste a Pikachu!' })).toBeVisible()
   expect(screen.getByLabelText('1 Pokémon capturado')).toBeVisible()
+  expect(celebrate).toHaveBeenCalledWith(25, 25)
   await user.click(screen.getByRole('link', { name: 'Ver mi equipo →' }))
   expect(await screen.findByRole('heading', { name: 'Pokémon capturados' })).toBeVisible()
   expect(screen.getByRole('img', { name: 'Pokémon Pikachu' })).toBeVisible()
@@ -122,6 +127,29 @@ it('exige el nombre y todas las respuestas correctas antes de avanzar a otro Pok
   expect(screen.getByRole('textbox')).toHaveValue('')
   expect(screen.getByLabelText('1 Pokémon capturado')).toBeVisible()
   expect(vi.mocked(loadPokemon).mock.calls[1]![0]).toBe('arbok')
+})
+
+it('por defecto arma el nombre tocando letras y permite corregirlo', async () => {
+  localStorage.removeItem('pokelearn-write-mode')
+  const user = userEvent.setup()
+  render(<App />)
+  const tiles = within(await screen.findByRole('group', { name: 'Letras para armar el nombre' }))
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  const tap = async (letters: string) => {
+    for (const letter of letters) {
+      await user.click(tiles.getAllByRole('button', { name: letter }).find((tile) => !tile.hasAttribute('disabled'))!)
+    }
+  }
+  const check = screen.getByRole('button', { name: /Comprobar nombre/ })
+  await tap('Pikauh')
+  expect(check).toBeDisabled()
+  await tap('c')
+  await user.click(check)
+  expect(screen.getByText(/¡Casi!/)).toBeVisible()
+  for (let index = 0; index < 3; index++) await user.click(screen.getByRole('button', { name: /Borrar letra/ }))
+  await tap('chu')
+  await user.click(check)
+  expect(screen.getByText(pokemon.description!)).toBeVisible()
 })
 
 it('muestra el error de red y reintenta la carga del mismo Pokémon', async () => {
@@ -206,6 +234,69 @@ it('muestra las imágenes y fichas guardadas agrupadas por región al abrir el e
   await user.click(within(johtoAgain).getByText('Chikorita'))
   expect(await screen.findByText('Un Pokémon hoja.')).toBeVisible()
   expect(screen.getByText(/No pudimos cargar la imagen de Chikorita/)).toBeVisible()
+})
+
+it('muestra en Mis capturas solo los capturados y vuelve ahí desde la ficha', async () => {
+  saveProgress([{ identifier: 'pikachu', species: 'pikachu', varieties: ['pikachu', 'pikachu-rock-star'], region: 'Kanto', pokemon }])
+  window.history.replaceState(null, '', '/#/capturas')
+  const user = userEvent.setup()
+  render(<App />)
+  expect(screen.getByRole('link', { name: 'Mis capturas' })).toHaveAttribute('aria-current', 'page')
+  expect(screen.queryByText('Sin capturar')).not.toBeInTheDocument()
+  expect(await screen.findByText('1 de 2')).toBeVisible()
+  expect(screen.getByText('Faltan 9')).toBeVisible()
+  await user.click(within(screen.getByRole('region', { name: 'Región Kanto' })).getByText('Pikachu'))
+  expect(await screen.findByText(pokemon.description!)).toBeVisible()
+  await user.click(screen.getByRole('link', { name: '← Volver a mis capturas' }))
+  expect(await screen.findByRole('heading', { name: 'Mis capturas.' })).toBeVisible()
+})
+
+it('permite elegir un compañero que aparece en la aventura y anuncia la medalla ganada', async () => {
+  const saved = Array.from({ length: 9 }, (_, index) => ({
+    identifier: `amigo-${index}`, species: `amigo-${index}`, varieties: [`amigo-${index}`], region: 'Kanto',
+    pokemon: { ...pokemon, id: index + 1, name: `Amigo ${index}` },
+  }))
+  saveProgress(saved)
+  window.history.replaceState(null, '', '/#/capturas/amigo-0')
+  const user = userEvent.setup()
+  render(<App />)
+  await user.click(screen.getByRole('button', { name: /Elegir como compañero/ }))
+  await user.click(screen.getByRole('link', { name: 'Aventura' }))
+  expect(await screen.findByRole('img', { name: 'Tu compañero Amigo 0' })).toBeVisible()
+  await user.type(await screen.findByRole('textbox'), 'Pikachu')
+  await user.click(screen.getByRole('button', { name: /Comprobar nombre/ }))
+  await user.click(screen.getByRole('button', { name: /Vamos a las preguntas/ }))
+  for (let index = 0; index < 4; index++) {
+    await user.click(screen.getByRole('button', { name: currentAnswer() }))
+    if (index < 3) await user.click(screen.getByRole('button', { name: /Siguiente pregunta/ }))
+  }
+  expect(screen.getByText(/Ganaste la medalla: 10 capturas/)).toBeVisible()
+  expect(screen.queryByText(/medalla: Región/)).not.toBeInTheDocument()
+})
+
+it('abre el gimnasio con tres Pokémon del tipo y entrega la medalla al superar el desafío', async () => {
+  saveProgress(['Uno', 'Dos', 'Tres'].map((name, index) => ({
+    identifier: name, species: name, varieties: [name], region: 'Kanto',
+    pokemon: { ...pokemon, id: index + 1, name },
+  })))
+  window.history.replaceState(null, '', '/#/capturas')
+  const user = userEvent.setup()
+  render(<App />)
+  expect(screen.queryByRole('link', { name: '¡Desafiar a Misty!' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('link', { name: '¡Desafiar a Teniente Surge!' }))
+  await screen.findByText('PREGUNTA 1 DE 5')
+  for (let index = 0; index < 5; index++) {
+    const options = within(screen.getByRole('group', { name: 'Opciones de respuesta' })).getAllByRole('button')
+    for (const option of options) {
+      if (option.hasAttribute('disabled')) break
+      await user.click(option)
+      if (screen.queryByText(/¡Ganaste la medalla Trueno!/)) break
+    }
+    if (index < 4) await user.click(screen.getByRole('button', { name: /Siguiente pregunta/ }))
+  }
+  expect(screen.getByText('¡Ganaste la medalla Trueno!')).toBeVisible()
+  await user.click(screen.getByRole('link', { name: 'Ver mis medallas →' }))
+  expect(await screen.findByRole('link', { name: '✓ Ganada' })).toBeVisible()
 })
 
 it('conserva la pregunta en curso al visitar el equipo y volver', async () => {

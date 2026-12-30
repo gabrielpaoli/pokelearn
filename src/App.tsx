@@ -6,6 +6,12 @@ import { completedSpecies, createAdventureLoader } from './adventure'
 import type { Selection } from './adventure'
 import { loadCatalog } from './catalog'
 import type { CatalogPokemon } from './catalog'
+import { PokemonImage } from './pokemon-image'
+import { celebrate, Confetti, playCry } from './celebration'
+import { LetterBoard } from './letter-board'
+import { Medals, newMedals } from './medals'
+import { Companion, useCompanion } from './companion'
+import { BadgeCase, GymPage, GYMS, openedGyms, useBadges } from './gym'
 import { clearProgress, readProgress, saveProgress } from './progress'
 import type { CompletedPokemon } from './progress'
 
@@ -19,6 +25,7 @@ type RequestState =
 type ProgressState = { status: 'ready'; completed: CompletedPokemon[] } | { status: 'error' }
 
 export interface ProgressStore {
+  readonly userId?: string
   read(): CompletedPokemon[]
   capture(entry: CompletedPokemon): void
   reset(): void
@@ -44,11 +51,23 @@ function initialProgress(store: ProgressStore): ProgressState {
 }
 
 function PokemonPicture({ pokemon }: { pokemon: Pokemon }) {
-  const [failed, setFailed] = useState(false)
-  return failed || !pokemon.image
-    ? <p className="image-error" role="status">No pudimos cargar la imagen de {pokemon.name}.</p>
-    : <img className="pokemon-image" src={pokemon.image} alt={`Pokémon ${pokemon.name}`}
-        onError={() => setFailed(true)} />
+  return <PokemonImage src={pokemon.image} className="pokemon-image" alt={`Pokémon ${pokemon.name}`}
+    fallbackText={`No pudimos cargar la imagen de ${pokemon.name}.`} fallbackClassName="image-error" />
+}
+
+const WRITE_MODE_KEY = 'pokelearn-write-mode'
+
+function prefersKeyboard(): boolean {
+  try {
+    return localStorage.getItem(WRITE_MODE_KEY) === 'keyboard'
+  } catch {
+    return false
+  }
+}
+
+function CryButton({ pokemon }: { pokemon: Pokemon }) {
+  return <button type="button" className="secondary-button cry-button"
+    onClick={() => void playCry(pokemon.resourceId, pokemon.id)}>🔊 Escuchar su grito</button>
 }
 
 function PokemonFacts({ pokemon }: { pokemon: Pokemon }) {
@@ -75,34 +94,30 @@ function PokemonFacts({ pokemon }: { pokemon: Pokemon }) {
   )
 }
 
-function CollectionEntry({ entry }: { entry: CompletedPokemon }) {
-  const [imageFailed, setImageFailed] = useState(false)
+function CollectionEntry({ entry, base = '#/equipo' }: { entry: CompletedPokemon; base?: string }) {
   return (
-    <a className="collection-entry" href={`#/equipo/${encodeURIComponent(entry.identifier)}`}>
+    <a className="collection-entry" href={`${base}/${encodeURIComponent(entry.identifier)}`}>
         <span className="collection-portrait">
-          {entry.pokemon.image && !imageFailed
-            ? <img className="collection-image" src={entry.pokemon.image} loading="lazy"
-                alt={`Pokémon ${entry.pokemon.name}`} onError={() => setImageFailed(true)} />
-            : <span className="collection-image-error">Imagen no disponible</span>}
+          <PokemonImage src={entry.pokemon.image} className="collection-image" loading="lazy"
+            alt={`Pokémon ${entry.pokemon.name}`} fallbackText="Imagen no disponible"
+            fallbackClassName="collection-image-error" />
         </span>
         <span className="collection-number">#{String(entry.pokemon.id).padStart(3, '0')}</span>
         <span className="collection-name">{entry.pokemon.name}</span>
         {entry.pokemon.formName && <span className="collection-form">{entry.pokemon.formName}</span>}
-        {entry.pokemon.imageIsRepresentative && !imageFailed && <span className="collection-form">Imagen de la forma habitual</span>}
+        {entry.pokemon.imageIsRepresentative && <span className="collection-form">Imagen de la forma habitual</span>}
         <span className="collection-toggle">Ver ficha →</span>
     </a>
   )
 }
 
 function MissingCollectionEntry({ entry }: { entry: CatalogPokemon }) {
-  const [imageFailed, setImageFailed] = useState(false)
   return (
     <div className="collection-entry collection-entry-missing">
       <span className="collection-portrait">
-        {entry.image && !imageFailed
-          ? <img className="collection-image" src={entry.image} loading="lazy"
-              alt={`Pokémon ${entry.name}`} onError={() => setImageFailed(true)} />
-          : <span className="collection-image-error">Imagen no disponible</span>}
+        <PokemonImage src={entry.image} className="collection-image" loading="lazy"
+          alt={`Pokémon ${entry.name}`} fallbackText="Imagen no disponible"
+          fallbackClassName="collection-image-error" />
       </span>
       <span className="collection-number">#{String(entry.id).padStart(3, '0')}</span>
       <span className="collection-name">{entry.name}</span>
@@ -120,7 +135,7 @@ type CollectionItem =
   | { identifier: string; captured: CompletedPokemon }
   | { identifier: string; missing: CatalogPokemon }
 
-function CollectionCatalog({ completed }: { completed: CompletedPokemon[] }) {
+function useCatalog() {
   const [catalog, setCatalog] = useState<CatalogState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -142,6 +157,11 @@ function CollectionCatalog({ completed }: { completed: CompletedPokemon[] }) {
     }
   }, [attempt])
 
+  return { catalog, retry: () => setAttempt((value) => value + 1) }
+}
+
+function CollectionCatalog({ completed }: { completed: CompletedPokemon[] }) {
+  const { catalog, retry } = useCatalog()
   const captured = new Map(completed.map((entry) => [entry.identifier, entry]))
   const regions = new Map<string, CollectionItem[]>()
   const included = new Set<string>()
@@ -170,7 +190,7 @@ function CollectionCatalog({ completed }: { completed: CompletedPokemon[] }) {
     {catalog.status === 'loading' && <p role="status">Cargando todos los Pokémon y sus formas...</p>}
     {catalog.status === 'error' && <div role="alert">
       <p>No pudimos cargar el catálogo completo. Tus capturas guardadas siguen disponibles.</p>
-      <button className="secondary-button" onClick={() => setAttempt((value) => value + 1)}>Reintentar catálogo</button>
+      <button className="secondary-button" onClick={retry}>Reintentar catálogo</button>
     </div>}
     {Array.from(regions, ([region, entries]) => <section key={region} className="collection-region" aria-label={`Región ${region}`}>
       <div className="region-heading"><h3>{region}</h3><span>{entries.filter((entry) => 'captured' in entry).length} capturados{catalog.status === 'ready' ? ` de ${entries.length}` : ''}</span></div>
@@ -182,9 +202,47 @@ function CollectionCatalog({ completed }: { completed: CompletedPokemon[] }) {
   </>
 }
 
+function CapturedCollection({ completed }: { completed: CompletedPokemon[] }) {
+  const regions = new Map<string, CompletedPokemon[]>()
+  for (const entry of [...completed].sort((a, b) => a.pokemon.id - b.pokemon.id)) {
+    const entries = regions.get(entry.region) ?? []
+    entries.push(entry)
+    regions.set(entry.region, entries)
+  }
+
+  if (completed.length === 0) {
+    return <p className="collection-empty">Todavía no capturaste ningún Pokémon. ¡Tu primer amigo te espera!</p>
+  }
+  return <>
+    {Array.from(regions, ([region, entries]) => <section key={region} className="collection-region" aria-label={`Región ${region}`}>
+      <div className="region-heading"><h3>{region}</h3><span>{entries.length} {entries.length === 1 ? 'capturado' : 'capturados'}</span></div>
+      <div className="collection-list">{entries.map((entry) =>
+        <CollectionEntry key={entry.identifier} entry={entry} base="#/capturas" />,
+      )}</div>
+    </section>)}
+  </>
+}
+
+function MedalSection({ completed }: { completed: CompletedPokemon[] }) {
+  const { catalog, retry } = useCatalog()
+  return <section className="collection" aria-labelledby="medals-title">
+    <span className="eyebrow">TUS PREMIOS</span>
+    <h2 id="medals-title">Mis medallas</h2>
+    <Medals completed={completed} catalog={catalog.status === 'ready' ? catalog.pokemon : null} />
+    {catalog.status === 'loading' && <p role="status">Cargando las medallas de cada región...</p>}
+    {catalog.status === 'error' && <div role="alert">
+      <p>No pudimos cargar las medallas de cada región.</p>
+      <button className="secondary-button" onClick={retry}>Reintentar medallas</button>
+    </div>}
+  </section>
+}
+
 export function Game({ store = localStore }: { store?: ProgressStore }) {
   const [hash, setHash] = useState(() => window.location.hash)
-  const page = hash === '#/equipo' ? 'team' : hash.startsWith('#/equipo/') ? 'detail' : 'adventure'
+  const detailRoute = /^#\/(equipo|capturas)\/(.*)$/.exec(hash)
+  const gym = GYMS.find((item) => hash === `#/gimnasio/${item.id}`)
+  const page = gym ? 'gym' : hash === '#/equipo' ? 'team' : hash === '#/capturas' ? 'captures' : detailRoute ? 'detail' : 'adventure'
+  const fromCaptures = detailRoute?.[1] === 'capturas' || gym !== undefined
   const [round, setRound] = useState(0)
   const [attempt, setAttempt] = useState(0)
   const [request, setRequest] = useState<RequestState>({ status: 'loading' })
@@ -198,6 +256,10 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
   const [saveError, setSaveError] = useState('')
   const [resetError, setResetError] = useState('')
   const [confirmReset, setConfirmReset] = useState(false)
+  const [useKeyboard, setUseKeyboard] = useState(prefersKeyboard)
+  const [earnedMedals, setEarnedMedals] = useState<string[]>([])
+  const [companionId, chooseCompanion] = useCompanion(store.userId)
+  const gymBadges = useBadges(store.userId)
   const heading = useRef<HTMLHeadingElement>(null)
   const teamHeading = useRef<HTMLHeadingElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -268,9 +330,9 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
   }, [page, hash])
 
   useEffect(() => {
-    if (page !== 'adventure' || request.status !== 'ready') return
-    if (stage === 'write') input.current?.focus()
-    else heading.current?.focus()
+    // En la escritura no se mueve el foco: en celulares hace saltar la página y abre el teclado.
+    if (page !== 'adventure' || request.status !== 'ready' || stage === 'write') return
+    heading.current?.focus()
   }, [page, stage, questionIndex, request.status])
 
   useEffect(() => {
@@ -290,6 +352,17 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
       setFeedback('¡Casi! Mirá el nombre y probá otra vez. Podés hacerlo.')
       input.current?.focus()
     }
+  }
+
+  function toggleWriteMode() {
+    try {
+      localStorage.setItem(WRITE_MODE_KEY, useKeyboard ? 'letters' : 'keyboard')
+    } catch (error) {
+      console.warn('No se pudo recordar la forma de escribir:', error)
+    }
+    setUseKeyboard(!useKeyboard)
+    setName('')
+    setFeedback('')
   }
 
   function checkAnswer(option: string, question: Question) {
@@ -317,12 +390,14 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
       })
       const completed = store.read()
       setProgress({ status: 'ready', completed })
+      setEarnedMedals(newMedals(completed, request.selection.region))
       setSaveError('')
     } catch (error) {
       console.error('No se pudo guardar el progreso:', error)
       setSaveError('No pudimos guardar tu progreso. Revisá el almacenamiento del navegador y volvé a intentar.')
       return
     }
+    celebrate(request.pokemon.resourceId, request.pokemon.id)
     setStage('complete')
     setFeedback('')
     setSelected(null)
@@ -352,6 +427,8 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
   function resetProgress() {
     try {
       store.reset()
+      chooseCompanion(null)
+      gymBadges.reset()
       selectedPokemon.current = null
       setProgress({ status: 'ready', completed: [] })
       setSaveError('')
@@ -372,10 +449,17 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
 
   const completed = progress.status === 'ready' ? progress.completed : []
   const detail = page === 'detail'
-    ? completed.find((entry) => encodeURIComponent(entry.identifier) === hash.slice('#/equipo/'.length))
+    ? completed.find((entry) => encodeURIComponent(entry.identifier) === detailRoute?.[2])
     : undefined
   const step = stage === 'write' ? 0 : stage === 'learn' ? 1 : 2
   const question = request.status === 'ready' ? request.questions[questionIndex] : undefined
+  const companion = completed.find((entry) => entry.identifier === companionId)
+  const companionMessage = {
+    write: feedback ? '¡Casi! Yo confío en vos.' : '¡Vamos a escribir su nombre!',
+    learn: '¡Leamos juntos su ficha!',
+    quiz: answered ? '¡Muy bien!' : selected ? '¡Casi! Probá otra vez.' : 'Leé sin apuro. ¡Vos podés!',
+    complete: '¡Bravo! ¡Qué gran captura!',
+  }[stage]
 
   return (
     <div className="app-shell">
@@ -386,7 +470,8 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
         </a>
         <nav className="site-nav" aria-label="Navegación principal">
           <a href="#/" aria-current={page === 'adventure' ? 'page' : undefined}>Aventura</a>
-          <a href="#/equipo" className={page === 'detail' ? 'nav-parent' : undefined} aria-current={page === 'team' ? 'page' : undefined}>Mi equipo</a>
+          <a href="#/equipo" className={page === 'detail' && !fromCaptures ? 'nav-parent' : undefined} aria-current={page === 'team' ? 'page' : undefined}>Mi equipo</a>
+          <a href="#/capturas" className={fromCaptures ? 'nav-parent' : undefined} aria-current={page === 'captures' ? 'page' : undefined}>Mis capturas</a>
         </nav>
         <div className="score" aria-label={progress.status === 'ready' ? `${completed.length} Pokémon ${completed.length === 1 ? 'capturado' : 'capturados'}` : 'Progreso no disponible'}><span aria-hidden="true">★</span> {progress.status === 'ready' ? completed.length : '–'} <span className="score-label">{completed.length === 1 ? 'capturado' : 'capturados'}</span></div>
       </header>
@@ -444,20 +529,27 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
               <span className="region-tag">REGIÓN · {request.selection.region.name.toLocaleUpperCase('es')}</span>
             </div>
             <div className="activity-panel">
+              {companion && <Companion entry={companion} message={companionMessage} />}
               {stage === 'write' && <>
                 <span className="activity-icon" aria-hidden="true">✎</span>
                 <p className="region-progress">{request.selection.region.name}: {request.selection.region.species.filter((species) => completedSpecies(species, completed)).length} de {request.selection.region.species.length} especies completas</p>
                 <span className="eyebrow">PASO 1 · LETRA POR LETRA</span>
                 <h2 ref={heading} tabIndex={-1}>¿Cómo me llamo?</h2>
-                <p>Mirá el nombre de tu Pokémon y escribilo acá abajo. ¡No hay apuro!</p>
+                <p>Mirá el nombre de tu Pokémon y {useKeyboard ? 'escribilo acá abajo' : 'armalo tocando las letras'}. ¡No hay apuro!</p>
                 <form onSubmit={checkName}>
-                  <label htmlFor="pokemon-name">Escribí su nombre</label>
-                  <input ref={input} id="pokemon-name" value={name} onChange={(event) => { setName(event.target.value); setFeedback('') }}
-                    autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="Tu respuesta..."
-                    aria-describedby="writing-help name-feedback" />
-                  <p id="writing-help" className="input-help">Mayúsculas o minúsculas, ¡las dos están bien! No hace falta copiar los signos especiales.</p>
+                  {useKeyboard ? <>
+                    <label htmlFor="pokemon-name">Escribí su nombre</label>
+                    <input ref={input} id="pokemon-name" value={name} onChange={(event) => { setName(event.target.value); setFeedback('') }}
+                      autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="Tu respuesta..."
+                      aria-describedby="writing-help name-feedback" />
+                    <p id="writing-help" className="input-help">Mayúsculas o minúsculas, ¡las dos están bien! No hace falta copiar los signos especiales.</p>
+                  </> : <LetterBoard key={request.pokemon.resourceId} name={request.pokemon.name} value={name}
+                    onChange={(value) => { setName(value); setFeedback('') }} />}
                   <p id="name-feedback" className="feedback" role="status">{feedback}</p>
-                  <button className="primary-button" disabled={!name.trim()}>Comprobar nombre <span aria-hidden="true">→</span></button>
+                  <button className="primary-button" disabled={useKeyboard ? !name.trim() : Array.from(name).length < Array.from(normalizeAnswer(request.pokemon.name)).length}>Comprobar nombre <span aria-hidden="true">→</span></button>
+                  <button type="button" className="mode-toggle" onClick={toggleWriteMode}>
+                    {useKeyboard ? '🔤 Armar con letras' : '⌨️ Escribir con el teclado'}
+                  </button>
                 </form>
                 <div className="tip"><span aria-hidden="true">✦</span><p><strong>Cada intento cuenta.</strong><br />Equivocarse también es parte de aprender.</p></div>
               </>}
@@ -466,6 +558,7 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
                 <h2 ref={heading} tabIndex={-1}>¡Lo escribiste muy bien!</h2>
                 <p>Leé su ficha. ¡Respondé las preguntas para capturarlo y sumarlo a tu equipo!</p>
                 <PokemonFacts pokemon={request.pokemon} />
+                <CryButton pokemon={request.pokemon} />
                 <button className="primary-button" onClick={() => setStage('quiz')}>¡Vamos a las preguntas! <span aria-hidden="true">→</span></button>
               </>}
               {stage === 'quiz' && question && <>
@@ -495,6 +588,11 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
                 <h2 ref={heading} tabIndex={-1}>¡Capturaste a {request.pokemon.name}!</h2>
                 <p>Respondiste todas las preguntas y <strong>{request.pokemon.name}</strong> se sumó a tu equipo.</p>
                 <div className="achievement"><span aria-hidden="true">✓</span> Un nuevo amigo, muchas palabras nuevas.</div>
+                <Confetti />
+                {earnedMedals.map((medal) => <p key={medal} className="new-medal">🏅 ¡Ganaste la medalla: {medal}!</p>)}
+                {openedGyms(completed, request.pokemon).filter((item) => !gymBadges.badges.includes(item.id)).map((item) =>
+                  <a key={item.id} className="new-medal" href={`#/gimnasio/${item.id}`}>⚔️ ¡Ya podés desafiar a {item.leader} por la medalla {item.badge}! →</a>)}
+                <CryButton pokemon={request.pokemon} />
                 <button className="primary-button" onClick={nextPokemon}>Conocer otro Pokémon <span aria-hidden="true">→</span></button>
                 <a className="team-link" href="#/equipo">Ver mi equipo →</a>
                 <p className="input-help">También podés descansar. ¡Hoy aprendiste un montón!</p>
@@ -527,9 +625,38 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
               {resetError && <p className="feedback" role="alert">{resetError}</p>}
             </div>}
         </section>
+        </> : page === 'captures' ? <>
+        <div className="team-intro">
+          <span className="eyebrow">TUS LOGROS</span>
+          <h1 ref={teamHeading} tabIndex={-1}>Mis capturas<span>.</span></h1>
+          <p>Acá están los Pokémon que ya capturaste. Elegí uno para leer su ficha o hacerlo tu compañero.</p>
+          <a className="team-link" href="#/">← Volver a la aventura</a>
+        </div>
+        {progress.status === 'ready' && <>
+          <BadgeCase completed={completed} badges={gymBadges.badges} />
+          <MedalSection completed={completed} />
+        </>}
+        <section className="collection" aria-labelledby="captures-title">
+          <div className="collection-heading">
+            <div><span className="eyebrow">TU COLECCIÓN</span><h2 id="captures-title">Pokémon capturados</h2></div>
+            <span>{progress.status === 'ready' ? `${completed.length} ${completed.length === 1 ? 'forma capturada' : 'formas capturadas'}` : 'Progreso no disponible'}</span>
+          </div>
+          {progress.status === 'ready'
+            ? <CapturedCollection completed={completed} />
+            : <p role="alert">No pudimos leer tu progreso. <a href="#/equipo">Revisalo en Mi equipo</a>.</p>}
+        </section>
+        </> : gym ? <>
+        <div className="team-intro">
+          <span className="eyebrow">GIMNASIO DE TIPO {gym.type.toLocaleUpperCase('es')}</span>
+          <h1 ref={teamHeading} tabIndex={-1}>{gym.leader}<span>.</span></h1>
+          <p>Repasá tus Pokémon y ganá la medalla {gym.badge}. Podés intentar todas las veces que quieras.</p>
+          <a className="team-link" href="#/capturas">← Volver a mis capturas</a>
+        </div>
+        <GymPage key={gym.id} gym={gym} completed={completed} onWin={() => gymBadges.win(gym.id)}
+          renderFacts={(pokemon) => <PokemonFacts pokemon={pokemon} />} />
         </> : <>
         <div className="profile-intro">
-          <a className="team-link" href="#/equipo">← Volver a mi equipo</a>
+          <a className="team-link" href={fromCaptures ? '#/capturas' : '#/equipo'}>← Volver a {fromCaptures ? 'mis capturas' : 'mi equipo'}</a>
           {detail ? <>
             <span className="eyebrow">TU COMPAÑERO · REGIÓN {detail.region.toLocaleUpperCase('es')}</span>
             <h1 ref={teamHeading} tabIndex={-1}>{detail.pokemon.name}<span>.</span></h1>
@@ -552,7 +679,14 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
             {detail.pokemon.imageIsRepresentative && <p className="pokemon-caption">Imagen de la forma habitual</p>}
             <span className="region-tag">REGIÓN · {detail.region.toLocaleUpperCase('es')}</span>
           </div>
-          <div className="profile-facts"><PokemonFacts pokemon={detail.pokemon} /></div>
+          <div className="profile-facts">
+            <PokemonFacts pokemon={detail.pokemon} />
+            <CryButton pokemon={detail.pokemon} />{' '}
+            <button type="button" className="secondary-button cry-button" aria-pressed={companionId === detail.identifier}
+              onClick={() => chooseCompanion(companionId === detail.identifier ? null : detail.identifier)}>
+              {companionId === detail.identifier ? '★ Es tu compañero' : '🤝 Elegir como compañero'}
+            </button>
+          </div>
         </article>}
         </>}
       </main>

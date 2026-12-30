@@ -7,7 +7,8 @@ Usa una cuenta de Google y Supabase para guardar el progreso. Sin publicidad ni 
 
 1. La aventura comienza en Kanto. Aparece un Pokémon al azar de esa región,
    con su imagen y nombre. Cada forma alternativa cuenta por separado.
-2. La niña o el niño escribe el nombre. Se aceptan mayúsculas, minúsculas,
+2. La niña o el niño arma el nombre tocando letras desordenadas, o lo escribe
+   con el teclado si elige esa opción (se recuerda en el dispositivo). Se aceptan mayúsculas, minúsculas,
    espacios y letras sin tilde. Los signos especiales son opcionales:
    `Nidoran` sirve para `Nidoran♀`, y `Mr Mime` para `Mr. Mime`.
 3. Al acertar, aparece su descripción en español y su ficha: color, tipos,
@@ -22,6 +23,23 @@ Usa una cuenta de Google y Supabase para guardar el progreso. Sin publicidad ni 
    Los que todavía no capturó se ven en gris y no permiten abrir su ficha; al
    elegir uno capturado se abre su ficha en una página aparte. No vuelve a aparecer esa forma; las demás formas de la misma
    especie sí pueden aparecer. Al completar la región se avanza a la siguiente.
+
+Al capturar un Pokémon hay un festejo con fanfarria, confeti y su grito
+([PokéAPI/cries](https://github.com/PokeAPI/cries)); el botón **Escuchar su
+grito** permite repetirlo. Los gritos son archivos OGG, que en iPhone requieren
+iOS 18.4 o posterior.
+
+**Medallas y compañero:** en **Mis capturas** se ven las medallas (una cada 10
+capturas y otra al completar cada región) y al ganar una se anuncia en la
+captura. Desde la ficha de un Pokémon capturado se puede elegir como compañero:
+acompaña y anima durante la aventura. La elección se guarda por cuenta, solo en
+ese dispositivo.
+
+**Medallas de gimnasio:** las ocho de Kanto. Con 3 Pokémon capturados del tipo
+del gimnasio (por ejemplo, agua para Misty) se puede desafiar a su líder:
+5 preguntas de repaso sobre esos Pokémon, con reintentos ilimitados. Las
+medallas ganadas se guardan por cuenta, solo en ese dispositivo, y se borran al
+reiniciar el progreso.
 
 Las regiones siguen el orden de las generaciones de PokéAPI: Kanto, Johto,
 Hoenn y las siguientes. Cada especie pertenece a la región principal de la
@@ -44,7 +62,9 @@ Al iniciar sesión por primera vez en un navegador con capturas de una versión
 anterior, se pregunta si se quieren incorporar a la cuenta. Las capturas
 originales permanecen en el navegador aunque se decida no importarlas.
 
-El equipo usa la ruta `#/equipo` y cada ficha usa `#/equipo/<identificador>`,
+El equipo usa la ruta `#/equipo` y cada ficha usa `#/equipo/<identificador>`.
+La página **Mis capturas** (`#/capturas`) muestra solo los Pokémon capturados,
+agrupados por región, y sus fichas usan `#/capturas/<identificador>`. Las rutas son
 compatibles con GitHub Pages: pueden abrirse directamente o recargarse sin un
 servidor propio. Las fichas corresponden a la cuenta con sesión iniciada.
 
@@ -108,6 +128,9 @@ npm run preview  # probar la compilación localmente
 Se necesita conexión a Internet para cargar los datos e imágenes de
 [PokéAPI](https://pokeapi.co/). Las fuentes web tienen alternativas locales.
 Si falla la API, se muestra un mensaje con un botón para reintentar.
+Las imágenes de PokéAPI usan el CDN de jsDelivr para aprovechar su caché de
+navegador de siete días; si el CDN no carga un sprite, la app intenta la URL
+original de PokéAPI.
 La colección carga el catálogo completo desde la API GraphQL de PokéAPI;
 si falla, las capturas guardadas siguen disponibles y se puede reintentar.
 
