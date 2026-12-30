@@ -1,6 +1,8 @@
 import { waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CloudProgress } from './cloud-progress'
+import { emptyExtras } from './extras'
+import type { Extras } from './extras'
 import { saveProgress } from './progress'
 import type { CompletedPokemon } from './progress'
 
@@ -19,19 +21,20 @@ const arbok: CompletedPokemon = {
 
 function createServer() {
   let online = true
-  let current = { revision: 0, epoch: 'epoch-1', completed: [] as CompletedPokemon[] }
+  let current = { revision: 0, epoch: 'epoch-1', completed: [] as CompletedPokemon[], extras: emptyExtras() }
   const client = {
     async read() {
       if (!online) throw new Error('Sin conexión')
       return structuredClone(current)
     },
-    async write(revision: number, completed: CompletedPokemon[], reset: boolean) {
+    async write(revision: number, completed: CompletedPokemon[], reset: boolean, extras: Extras) {
       if (!online) throw new Error('Sin conexión')
       if (revision !== current.revision) return null
       current = {
         revision: current.revision + 1,
         epoch: reset ? `epoch-${current.revision + 2}` : current.epoch,
         completed: structuredClone(completed),
+        extras: structuredClone(extras),
       }
       return structuredClone(current)
     },
@@ -42,7 +45,7 @@ function createServer() {
     online: () => { online = true },
     remote: () => structuredClone(current),
     change: (completed: CompletedPokemon[], reset: boolean) => {
-      current = { revision: current.revision + 1, epoch: reset ? `epoch-${current.revision + 2}` : current.epoch, completed }
+      current = { revision: current.revision + 1, epoch: reset ? `epoch-${current.revision + 2}` : current.epoch, completed, extras: current.extras }
     },
   }
 }
@@ -114,12 +117,12 @@ it('reintenta una escritura concurrente sin perder capturas de otro dispositivo'
   const server = createServer()
   const write = server.client.write
   let concurrent = true
-  server.client.write = async (revision, completed, reset) => {
+  server.client.write = async (revision, completed, reset, extras) => {
     if (concurrent) {
       concurrent = false
       server.change([arbok], false)
     }
-    return write(revision, completed, reset)
+    return write(revision, completed, reset, extras)
   }
   const store = new CloudProgress(server.client, 'uno')
   await store.initialize()
@@ -128,6 +131,45 @@ it('reintenta una escritura concurrente sin perder capturas de otro dispositivo'
   await waitFor(() => expect(server.remote().completed).toHaveLength(2))
   expect(server.remote().completed.map((entry) => entry.identifier)).toEqual(['arbok', 'pikachu'])
   store.stop()
+})
+
+it('guarda medallas y carnet en la cuenta, y el reinicio conserva el carnet', async () => {
+  const server = createServer()
+  const store = new CloudProgress(server.client, 'uno')
+  await store.initialize()
+  await waitFor(() => expect(store.status).toBe('synced'))
+  store.saveExtras({ badges: [1], companion: 'pikachu', trainerName: 'Ana' })
+  await store.sync()
+  expect(server.remote().extras).toMatchObject({ badges: [1], companion: 'pikachu', trainerName: 'Ana' })
+
+  localStorage.clear()
+  const other = new CloudProgress(server.client, 'uno')
+  await other.initialize()
+  await waitFor(() => expect(other.status).toBe('synced'))
+  expect(other.readExtras().badges).toEqual([1])
+  other.reset()
+  await waitFor(() => expect(server.remote().extras).toMatchObject({ badges: [], companion: null, trainerName: 'Ana' }))
+  store.stop()
+  other.stop()
+})
+
+it('sube una vez lo que estaba solo en el dispositivo sin pisar la cuenta', async () => {
+  const server = createServer()
+  const first = new CloudProgress(server.client, 'uno')
+  await first.initialize()
+  await waitFor(() => expect(first.status).toBe('synced'))
+  first.saveExtras({ trainerName: 'Ana' })
+  await first.sync()
+  first.stop()
+
+  localStorage.clear()
+  localStorage.setItem('pokelearn-badges:uno', '[2]')
+  localStorage.setItem('pokelearn-trainer-name:uno', 'Viejo')
+  const second = new CloudProgress(server.client, 'uno')
+  await second.initialize()
+  await waitFor(() => expect(server.remote().extras.badges).toEqual([2]))
+  expect(server.remote().extras.trainerName).toBe('Ana')
+  second.stop()
 })
 
 it('importa el progreso anterior solo si se acepta y mantiene las cuentas locales separadas', async () => {

@@ -12,8 +12,10 @@ import { PokemonImage } from './pokemon-image'
 import { celebrate, Confetti, playCry } from './celebration'
 import { LetterBoard } from './letter-board'
 import { Medals, newMedals } from './medals'
-import { Companion, useCompanion } from './companion'
-import { BadgeCase, GymPage, GYMS, openedGyms, useBadges } from './gym'
+import { Companion } from './companion'
+import { BadgeCase, GymPage, GYMS, openedGyms } from './gym'
+import { readLocalExtras, resetLocalExtras, saveLocalExtras, useExtras } from './extras'
+import type { ExtrasStore } from './extras'
 import { clearProgress, readProgress, saveProgress } from './progress'
 import type { CompletedPokemon } from './progress'
 
@@ -26,12 +28,10 @@ type RequestState =
 
 type ProgressState = { status: 'ready'; completed: CompletedPokemon[] } | { status: 'error' }
 
-export interface ProgressStore {
-  readonly userId?: string
+export interface ProgressStore extends ExtrasStore {
   read(): CompletedPokemon[]
   capture(entry: CompletedPokemon): void
   reset(): void
-  subscribe?(listener: () => void): () => void
 }
 
 const localStore: ProgressStore = {
@@ -40,7 +40,12 @@ const localStore: ProgressStore = {
     const entries = readProgress()
     if (!entries.some((item) => item.identifier === entry.identifier)) saveProgress([...entries, entry])
   },
-  reset: clearProgress,
+  reset() {
+    clearProgress()
+    resetLocalExtras('local')
+  },
+  readExtras: () => readLocalExtras('local'),
+  saveExtras: (change) => saveLocalExtras('local', change),
 }
 
 function initialProgress(store: ProgressStore): ProgressState {
@@ -233,8 +238,9 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
   const [confirmReset, setConfirmReset] = useState(false)
   const [useKeyboard, setUseKeyboard] = useState(prefersKeyboard)
   const [earnedMedals, setEarnedMedals] = useState<string[]>([])
-  const [companionId, chooseCompanion] = useCompanion(store.userId)
-  const gymBadges = useBadges(store.userId)
+  const [extras, saveExtras] = useExtras(store)
+  const companionId = extras.companion
+  const badges = extras.badges
   const heading = useRef<HTMLHeadingElement>(null)
   const teamHeading = useRef<HTMLHeadingElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -402,8 +408,6 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
   function resetProgress() {
     try {
       store.reset()
-      chooseCompanion(null)
-      gymBadges.reset()
       selectedPokemon.current = null
       setProgress({ status: 'ready', completed: [] })
       setSaveError('')
@@ -567,8 +571,8 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
                 <div className="achievement"><span aria-hidden="true">✓</span> Un nuevo amigo, muchas palabras nuevas.</div>
                 <Confetti />
                 {earnedMedals.map((medal) => <p key={medal} className="new-medal">🏅 ¡Ganaste la medalla: {medal}!</p>)}
-                {earnedMedals.length > 0 && <ParentNote userId={store.userId} />}
-                {openedGyms(completed, request.pokemon).filter((item) => !gymBadges.badges.includes(item.id)).map((item) =>
+                {earnedMedals.length > 0 && <ParentNote store={store} />}
+                {openedGyms(completed, request.pokemon).filter((item) => !badges.includes(item.id)).map((item) =>
                   <a key={item.id} className="new-medal" href={`#/gimnasio/${item.id}`}>⚔️ ¡Ya podés desafiar a {item.leader} por la medalla {item.badge}! →</a>)}
                 <CryButton pokemon={request.pokemon} />
                 <button className="primary-button" onClick={nextPokemon}>Conocer otro Pokémon <span aria-hidden="true">→</span></button>
@@ -611,7 +615,7 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
           <a className="team-link" href="#/">← Volver a la aventura</a>
         </div>
         {progress.status === 'ready' && <>
-          <BadgeCase completed={completed} badges={gymBadges.badges} />
+          <BadgeCase completed={completed} badges={badges} />
           <MedalSection completed={completed} />
         </>}
         <section className="collection" aria-labelledby="captures-title">
@@ -630,8 +634,8 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
           <p>Repasá tus Pokémon y ganá la medalla {gym.badge}. Podés intentar todas las veces que quieras.</p>
           <a className="team-link" href="#/capturas">← Volver a mis capturas</a>
         </div>
-        <GymPage key={gym.id} gym={gym} completed={completed} onWin={() => gymBadges.win(gym.id)}
-          renderFacts={(pokemon) => <PokemonFacts pokemon={pokemon} />} note={<ParentNote userId={store.userId} />} />
+        <GymPage key={gym.id} gym={gym} completed={completed} onWin={() => saveExtras({ badges: [gym.id] })}
+          renderFacts={(pokemon) => <PokemonFacts pokemon={pokemon} />} note={<ParentNote store={store} />} />
         </> : page === 'games' || page === 'trainer' ? <>
         <div className="team-intro">
           <span className="eyebrow">{page === 'trainer' ? 'TU CARNET' : 'A JUGAR Y LEER'}</span>
@@ -640,7 +644,7 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
           <a className="team-link" href={game ? '#/juegos' : '#/'}>← Volver a {game ? 'los juegos' : 'la aventura'}</a>
         </div>
         {progress.status !== 'ready' ? <p role="alert">No pudimos leer tu progreso. <a href="#/equipo">Revisalo en Mi equipo</a>.</p>
-          : page === 'trainer' ? <TrainerPage userId={store.userId} completed={completed} badges={gymBadges.badges} />
+          : page === 'trainer' ? <TrainerPage store={store} completed={completed} badges={badges} />
           : game ? <GamePlay key={game.id} game={game} completed={completed} companionId={companionId}
             renderFacts={(pokemon) => <PokemonFacts pokemon={pokemon} />} />
           : <GameMenu completed={completed} />}
@@ -673,7 +677,7 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
             <PokemonFacts pokemon={detail.pokemon} />
             <CryButton pokemon={detail.pokemon} />{' '}
             <button type="button" className="secondary-button cry-button" aria-pressed={companionId === detail.identifier}
-              onClick={() => chooseCompanion(companionId === detail.identifier ? null : detail.identifier)}>
+              onClick={() => saveExtras({ companion: companionId === detail.identifier ? null : detail.identifier })}>
               {companionId === detail.identifier ? '★ Es tu compañero' : '🤝 Elegir como compañero'}
             </button>
           </div>

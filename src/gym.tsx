@@ -30,35 +30,6 @@ export function openedGyms(completed: CompletedPokemon[], pokemon: Pokemon): Gym
   return GYMS.filter((gym) => pokemon.types.includes(gym.type) && teamFor(gym, completed).length === REQUIRED)
 }
 
-// Las medallas ganadas se guardan por cuenta, solo en este dispositivo.
-export function useBadges(userId = 'local') {
-  const key = `pokelearn-badges:${userId}`
-  const [badges, setBadges] = useState<number[]>(() => {
-    try {
-      const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
-      return Array.isArray(saved) ? saved.filter((id): id is number => typeof id === 'number') : []
-    } catch (error) {
-      console.warn('No se pudieron leer las medallas:', error)
-      return []
-    }
-  })
-
-  function save(next: number[]) {
-    setBadges(next)
-    try {
-      localStorage.setItem(key, JSON.stringify(next))
-    } catch (error) {
-      console.warn('No se pudieron guardar las medallas:', error)
-    }
-  }
-
-  return {
-    badges,
-    win: (id: number) => { if (!badges.includes(id)) save([...badges, id]) },
-    reset: () => save([]),
-  }
-}
-
 export function BadgeImage({ gym }: { gym: Gym }) {
   return <PokemonImage src={`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/${gym.id}.png`}
     className="badge-image" alt={`Medalla ${gym.badge}`} fallbackText="🏅" fallbackClassName="badge-image" />

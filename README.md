@@ -32,14 +32,12 @@ iOS 18.4 o posterior.
 **Medallas y compañero:** en **Mis capturas** se ven las medallas (una cada 10
 capturas y otra al completar cada región) y al ganar una se anuncia en la
 captura. Desde la ficha de un Pokémon capturado se puede elegir como compañero:
-acompaña y anima durante la aventura. La elección se guarda por cuenta, solo en
-ese dispositivo.
+acompaña y anima durante la aventura. La elección se guarda en la cuenta.
 
 **Medallas de gimnasio:** las ocho de Kanto. Con 3 Pokémon capturados del tipo
 del gimnasio (por ejemplo, agua para Misty) se puede desafiar a su líder:
 5 preguntas de repaso sobre esos Pokémon, con reintentos ilimitados. Las
-medallas ganadas se guardan por cuenta, solo en ese dispositivo, y se borran al
-reiniciar el progreso.
+medallas ganadas se guardan en la cuenta y se borran al reiniciar el progreso.
 
 **Juegos** (usan los Pokémon capturados): memotest (desde 3 capturas),
 completá la frase, ordená la oración, trazá las letras con el dedo, leé en voz
@@ -49,7 +47,7 @@ a veces no entiende los nombres de Pokémon.
 
 **Mi carnet:** nombre y avatar de la entrenadora, mapa de regiones y un mensaje
 sorpresa de los padres (protegido por una multiplicación) que aparece al ganar
-una medalla. Se guarda solo en ese dispositivo.
+una medalla. Se guarda en la cuenta. Los resultados de los juegos no se guardan.
 
 **Instalar en el celular:** desde el menú del navegador, «Agregar a la pantalla
 de inicio» (en iPhone, desde Compartir en Safari). Sigue necesitando internet.
@@ -98,8 +96,9 @@ Requiere Node.js **22.22.2 o superior** (se recomienda Node.js 24) y npm.
 
 ### Configurar Supabase y Google
 
-1. En Supabase, creá o elegí un proyecto y ejecutá una sola vez el SQL de
-   [pokelearn.sql](supabase/pokelearn.sql) en el editor SQL. En el proyecto ya
+1. En Supabase, creá o elegí un proyecto y ejecutá una sola vez, en el editor
+   SQL y en este orden, [pokelearn.sql](supabase/pokelearn.sql) y
+   [pokelearn-extras.sql](supabase/pokelearn-extras.sql). En el proyecto ya
    configurado para esta aplicación, las migraciones ya fueron aplicadas.
 2. En Google Cloud, configurá la pantalla de consentimiento y creá un cliente
    OAuth de tipo aplicación web. Agregá como URI de redirección autorizada

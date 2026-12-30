@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { readLocalExtras, saveLocalExtras } from './extras'
+import type { ExtrasChange } from './extras'
 import { GAMES, GamePlay, sentencesFor } from './games'
 import type { Pokemon } from './pokemon'
 import type { CompletedPokemon } from './progress'
@@ -82,13 +84,17 @@ it('batalla: cinco respuestas correctas ganan', async () => {
 it('el mensaje de los padres se escribe tras la cuenta y aparece al ganar', async () => {
   vi.spyOn(Math, 'random').mockReturnValue(0)
   const user = userEvent.setup()
-  const { unmount } = render(<TrainerPage userId="ana" completed={completed} badges={[]} />)
+  const store = {
+    readExtras: () => readLocalExtras('ana'),
+    saveExtras: (change: ExtrasChange) => saveLocalExtras('ana', change),
+  }
+  const { unmount } = render(<TrainerPage store={store} completed={completed} badges={[]} />)
   expect(screen.queryByLabelText('Tu mensaje')).not.toBeInTheDocument()
   await user.type(screen.getByLabelText(/6 × 6/), '36')
   await user.click(screen.getByRole('button', { name: 'Entrar' }))
   await user.type(screen.getByLabelText('Tu mensaje'), '¡Genia!')
   unmount()
-  render(<ParentNote userId="ana" />)
+  render(<ParentNote store={store} />)
   expect(screen.getByText(/¡Genia!/)).toBeVisible()
   vi.restoreAllMocks()
 })

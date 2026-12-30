@@ -18,17 +18,18 @@ function AccountGame({ client, session, signOut }: {
       const controller = new AbortController()
       const timeout = setTimeout(() => controller.abort(), 15000)
       try {
-        const { data, error } = await client.rpc('pokelearn_read_progress', { expected_user_id: session.user.id }).abortSignal(controller.signal).single()
+        const { data, error } = await client.rpc('pokelearn_read_state', { expected_user_id: session.user.id }).abortSignal(controller.signal).single()
         if (error) throw error
         return data
       } finally { clearTimeout(timeout) }
     },
-    async write(revision, completed, reset) {
+    async write(revision, completed, reset, extras) {
       const controller = new AbortController()
       const timeout = setTimeout(() => controller.abort(), 15000)
       try {
-        const { data, error } = await client.rpc('pokelearn_write_progress', {
-          expected_user_id: session.user.id, expected_revision: revision, new_completed: completed, is_reset: reset,
+        const { data, error } = await client.rpc('pokelearn_write_state', {
+          expected_user_id: session.user.id, expected_revision: revision, new_completed: completed,
+          new_extras: extras, is_reset: reset,
         }).abortSignal(controller.signal).maybeSingle()
         if (error) throw error
         return data

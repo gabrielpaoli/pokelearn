@@ -2,18 +2,18 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { BadgeImage, GYMS } from './gym'
 import type { CompletedPokemon } from './progress'
+import { useExtras } from './extras'
+import type { ExtrasStore } from './extras'
 import { useCatalog } from './use-catalog'
-import { useStored } from './use-stored'
 
 const AVATARS = ['👧', '🧒', '👩‍🚀', '🦸‍♀️', '🧙‍♀️', '🐱']
 
-export function ParentNote({ userId }: { userId: string | undefined }) {
-  const [message] = useStored('message', userId)
+export function ParentNote({ store }: { store: ExtrasStore }) {
+  const [{ message }] = useExtras(store)
   return message.trim() ? <p className="parent-note">💌 {message}</p> : null
 }
 
-function ParentSection({ userId }: { userId: string | undefined }) {
-  const [message, setMessage] = useStored('message', userId)
+function ParentSection({ message, onChange }: { message: string; onChange: (message: string) => void }) {
   const [[a, b]] = useState(() => [6 + Math.floor(Math.random() * 4), 6 + Math.floor(Math.random() * 4)] as const)
   const [answer, setAnswer] = useState('')
   const [unlocked, setUnlocked] = useState(false)
@@ -29,12 +29,12 @@ function ParentSection({ userId }: { userId: string | undefined }) {
   return <section className="collection" aria-labelledby="parents-title">
     <span className="eyebrow">PARA PAPÁ Y MAMÁ</span>
     <h2 id="parents-title">Mensaje sorpresa</h2>
-    <p>Aparece cuando gana una medalla. Se guarda solo en este dispositivo.</p>
+    <p>Aparece cuando gana una medalla. Se guarda en la cuenta.</p>
     {unlocked
       ? <>
         <label htmlFor="parent-message">Tu mensaje</label>
         <textarea id="parent-message" rows={3} maxLength={200} value={message}
-          onChange={(event) => setMessage(event.target.value)} placeholder="¡Muy bien, hija! Estoy orgulloso de vos." />
+          onChange={(event) => onChange(event.target.value)} placeholder="¡Muy bien, hija! Estoy orgulloso de vos." />
         <p role="status">{message.trim() ? 'Guardado.' : ''}</p>
       </>
       : <form className="parent-gate" onSubmit={unlock}>
@@ -82,13 +82,12 @@ function RegionMap({ completed }: { completed: CompletedPokemon[] }) {
   </section>
 }
 
-export function TrainerPage({ userId, completed, badges }: {
-  userId: string | undefined
+export function TrainerPage({ store, completed, badges }: {
+  store: ExtrasStore
   completed: CompletedPokemon[]
   badges: number[]
 }) {
-  const [name, setName] = useStored('trainer-name', userId)
-  const [avatar, setAvatar] = useStored('trainer-avatar', userId)
+  const [{ trainerName: name, avatar, message }, save] = useExtras(store)
   const won = GYMS.filter((gym) => badges.includes(gym.id))
 
   return <>
@@ -96,10 +95,10 @@ export function TrainerPage({ userId, completed, badges }: {
       <span className="trainer-avatar" aria-hidden="true">{avatar || AVATARS[0]}</span>
       <label htmlFor="trainer-name">Nombre de la entrenadora</label>
       <input id="trainer-name" maxLength={20} autoComplete="off" value={name}
-        onChange={(event) => setName(event.target.value)} placeholder="Tu nombre..." />
+        onChange={(event) => save({ trainerName: event.target.value })} placeholder="Tu nombre..." />
       <div className="avatar-list" role="group" aria-label="Elegí tu avatar">
         {AVATARS.map((option) => <button key={option} type="button" aria-pressed={option === (avatar || AVATARS[0])}
-          onClick={() => setAvatar(option)}>{option}</button>)}
+          onClick={() => save({ avatar: option })}>{option}</button>)}
       </div>
       <dl className="fact-grid">
         <div><dt>Capturas</dt><dd>{completed.length}</dd></div>
@@ -108,7 +107,7 @@ export function TrainerPage({ userId, completed, badges }: {
       <div className="trainer-badges">{won.map((gym) => <BadgeImage key={gym.id} gym={gym} />)}</div>
     </section>
     <RegionMap completed={completed} />
-    <ParentSection userId={userId} />
+    <ParentSection message={message} onChange={(next) => save({ message: next })} />
     <p className="input-help">Para instalar la app: abrí el menú del navegador y elegí «Agregar a la pantalla de inicio» (en iPhone, desde el botón Compartir de Safari).</p>
   </>
 }

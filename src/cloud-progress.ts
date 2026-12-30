@@ -1,3 +1,5 @@
+import { applyExtras, parseChange, parseExtras, readLocalExtras, resetExtras } from './extras'
+import type { Extras, ExtrasChange } from './extras'
 import { parseProgress, readProgress } from './progress'
 import type { CompletedPokemon } from './progress'
 
@@ -5,17 +7,20 @@ interface Snapshot {
   revision: number
   epoch: string
   completed: CompletedPokemon[]
+  extras: Extras
 }
 type Operation = { id: string; type: 'capture'; entry: CompletedPokemon } | { id: string; type: 'reset' }
+  | { id: string; type: 'extras'; change: ExtrasChange }
 interface Cache {
   base: Snapshot
   pending: Operation[]
   legacyHandled: boolean
+  extrasImported?: boolean
 }
 export type SyncStatus = 'synced' | 'syncing' | 'offline' | 'conflict'
 export interface ProgressRemote {
   read(): Promise<unknown>
-  write(revision: number, completed: CompletedPokemon[], reset: boolean): Promise<unknown | null>
+  write(revision: number, completed: CompletedPokemon[], reset: boolean, extras: Extras): Promise<unknown | null>
 }
 
 function snapshot(value: unknown): Snapshot {
@@ -27,6 +32,7 @@ function snapshot(value: unknown): Snapshot {
     revision: record.revision as number,
     epoch: record.epoch,
     completed: parseProgress(JSON.stringify({ version: 1, completed: record.completed })),
+    extras: parseExtras(record.extras),
   }
 }
 
@@ -40,22 +46,42 @@ function parseCache(raw: string): Cache {
     const operation = item as Record<string, unknown>
     if (typeof operation.id !== 'string' || !operation.id) throw new Error('Cambio local inválido.')
     if (operation.type === 'reset') return { id: operation.id, type: 'reset' }
+    if (operation.type === 'extras') return { id: operation.id, type: 'extras', change: parseChange(operation.change) }
     if (operation.type === 'capture') {
       const entries = parseProgress(JSON.stringify({ version: 1, completed: [operation.entry] }))
       return { id: operation.id, type: 'capture', entry: entries[0]! }
     }
     throw new Error('Cambio local inválido.')
   })
-  return { base: snapshot(record.base), pending, legacyHandled: record.legacyHandled }
+  return {
+    base: snapshot(record.base), pending, legacyHandled: record.legacyHandled,
+    extrasImported: record.extrasImported === true,
+  }
 }
 
-function applyOperations(base: CompletedPokemon[], pending: Operation[]): CompletedPokemon[] {
-  const entries = new Map(base.map((entry) => [entry.identifier, entry]))
+function applyOperations(base: Snapshot, pending: Operation[]): { completed: CompletedPokemon[]; extras: Extras } {
+  const entries = new Map(base.completed.map((entry) => [entry.identifier, entry]))
+  let extras = base.extras
   for (const operation of pending) {
-    if (operation.type === 'reset') entries.clear()
+    if (operation.type === 'reset') {
+      entries.clear()
+      extras = resetExtras(extras)
+    } else if (operation.type === 'extras') extras = applyExtras(extras, operation.change)
     else entries.set(operation.entry.identifier, operation.entry)
   }
-  return [...entries.values()]
+  return { completed: [...entries.values()], extras }
+}
+
+/** Lo que solo está en este dispositivo y la cuenta todavía no tiene. */
+function missingExtras(local: Extras, account: Extras): ExtrasChange {
+  const change: ExtrasChange = {}
+  const badges = local.badges.filter((id) => !account.badges.includes(id))
+  if (badges.length) change.badges = badges
+  if (local.companion && !account.companion) change.companion = local.companion
+  for (const field of ['trainerName', 'avatar', 'message'] as const) {
+    if (local[field] && !account[field]) change[field] = local[field]
+  }
+  return change
 }
 
 export class CloudProgress {
@@ -63,6 +89,7 @@ export class CloudProgress {
   private running = false
   private stopped = false
   private retryTimer: ReturnType<typeof setTimeout> | undefined
+  private saveTimer: ReturnType<typeof setTimeout> | undefined
   private listeners = new Set<() => void>()
   status: SyncStatus = 'syncing'
   error = ''
@@ -105,7 +132,26 @@ export class CloudProgress {
   read(): CompletedPokemon[] {
     const cache = this.getCache()
     if (!cache) throw new Error('El progreso todavía no está disponible.')
-    return applyOperations(cache.base.completed, cache.pending)
+    return applyOperations(cache.base, cache.pending).completed
+  }
+
+  readExtras(): Extras {
+    const cache = this.getCache()
+    if (!cache) throw new Error('El progreso todavía no está disponible.')
+    return applyOperations(cache.base, cache.pending).extras
+  }
+
+  saveExtras(change: ExtrasChange) {
+    const cache = this.getCache()
+    if (!cache) throw new Error('El progreso todavía no está disponible.')
+    const current = applyOperations(cache.base, cache.pending).extras
+    if (JSON.stringify(applyExtras(current, change)) === JSON.stringify(current)) return
+    cache.pending.push({ id: crypto.randomUUID(), type: 'extras', change })
+    if (this.status === 'synced') this.status = 'syncing'
+    this.putCache(cache)
+    // Espera a que se termine de escribir antes de enviar.
+    clearTimeout(this.saveTimer)
+    this.saveTimer = setTimeout(() => { void this.sync() }, 800)
   }
 
   async initialize(): Promise<void> {
@@ -135,7 +181,7 @@ export class CloudProgress {
     const cache = this.getCache()
     if (!cache) throw new Error('El progreso todavía no está disponible.')
     const entries = importEntries ? readProgress() : []
-    const existing = new Set(applyOperations(cache.base.completed, cache.pending).map((entry) => entry.identifier))
+    const existing = new Set(applyOperations(cache.base, cache.pending).completed.map((entry) => entry.identifier))
     for (const entry of entries) {
       if (!existing.has(entry.identifier)) cache.pending.push({ id: crypto.randomUUID(), type: 'capture', entry })
     }
@@ -147,7 +193,7 @@ export class CloudProgress {
   capture(entry: CompletedPokemon) {
     const cache = this.getCache()
     if (!cache) throw new Error('El progreso todavía no está disponible.')
-    if (!applyOperations(cache.base.completed, cache.pending).some((item) => item.identifier === entry.identifier)) {
+    if (!applyOperations(cache.base, cache.pending).completed.some((item) => item.identifier === entry.identifier)) {
       cache.pending.push({ id: crypto.randomUUID(), type: 'capture', entry })
       this.putCache(cache)
       void this.sync()
@@ -188,6 +234,15 @@ export class CloudProgress {
           this.emit()
           return
         }
+        if (!cache.extrasImported) {
+          // Si hubo un reinicio en otro dispositivo, lo guardado acá ya no vale.
+          if (remote.epoch === cache.base.epoch) {
+            const change = missingExtras(readLocalExtras(this.userId), applyOperations(remote, cache.pending).extras)
+            if (Object.keys(change).length) cache.pending.push({ id: crypto.randomUUID(), type: 'extras', change })
+          }
+          cache.extrasImported = true
+          this.putCache(cache)
+        }
         if (!cache.pending.length) {
           this.putCache({ ...cache, base: remote })
           this.status = 'synced'
@@ -196,8 +251,9 @@ export class CloudProgress {
           return
         }
         const sent = cache.pending
+        const next = applyOperations(remote, sent)
         const data = await this.remote.write(
-          remote.revision, applyOperations(remote.completed, sent), sent.some((op) => op.type === 'reset'),
+          remote.revision, next.completed, sent.some((op) => op.type === 'reset'), next.extras,
         )
         if (this.stopped) return
         if (!data) continue
@@ -236,6 +292,7 @@ export class CloudProgress {
   stop() {
     this.stopped = true
     clearTimeout(this.retryTimer)
+    clearTimeout(this.saveTimer)
     this.listeners.clear()
   }
 }
