@@ -4,8 +4,10 @@ import { createQuestions, formatWeight, loadPokemon, normalizeAnswer } from './p
 import type { Pokemon, Question } from './pokemon'
 import { completedSpecies, createAdventureLoader } from './adventure'
 import type { Selection } from './adventure'
-import { loadCatalog } from './catalog'
 import type { CatalogPokemon } from './catalog'
+import { useCatalog } from './use-catalog'
+import { GameMenu, GamePlay, GAMES } from './games'
+import { ParentNote, TrainerPage } from './trainer'
 import { PokemonImage } from './pokemon-image'
 import { celebrate, Confetti, playCry } from './celebration'
 import { LetterBoard } from './letter-board'
@@ -127,38 +129,9 @@ function MissingCollectionEntry({ entry }: { entry: CatalogPokemon }) {
   )
 }
 
-type CatalogState =
-  | { status: 'loading' }
-  | { status: 'error' }
-  | { status: 'ready'; pokemon: CatalogPokemon[] }
 type CollectionItem =
   | { identifier: string; captured: CompletedPokemon }
   | { identifier: string; missing: CatalogPokemon }
-
-function useCatalog() {
-  const [catalog, setCatalog] = useState<CatalogState>({ status: 'loading' })
-  const [attempt, setAttempt] = useState(0)
-  useEffect(() => {
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 20000)
-    let active = true
-    setCatalog({ status: 'loading' })
-    loadCatalog(controller.signal).then((pokemon) => {
-      if (active) setCatalog({ status: 'ready', pokemon })
-    }).catch((error: unknown) => {
-      if (!active) return
-      console.error('No se pudo cargar el catálogo:', error)
-      setCatalog({ status: 'error' })
-    }).finally(() => clearTimeout(timeout))
-    return () => {
-      active = false
-      clearTimeout(timeout)
-      controller.abort()
-    }
-  }, [attempt])
-
-  return { catalog, retry: () => setAttempt((value) => value + 1) }
-}
 
 function CollectionCatalog({ completed }: { completed: CompletedPokemon[] }) {
   const { catalog, retry } = useCatalog()
@@ -241,7 +214,9 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
   const [hash, setHash] = useState(() => window.location.hash)
   const detailRoute = /^#\/(equipo|capturas)\/(.*)$/.exec(hash)
   const gym = GYMS.find((item) => hash === `#/gimnasio/${item.id}`)
-  const page = gym ? 'gym' : hash === '#/equipo' ? 'team' : hash === '#/capturas' ? 'captures' : detailRoute ? 'detail' : 'adventure'
+  const game = GAMES.find((item) => hash === `#/juegos/${item.id}`)
+  const page = gym ? 'gym' : hash === '#/juegos' || game ? 'games' : hash === '#/carnet' ? 'trainer'
+    : hash === '#/equipo' ? 'team' : hash === '#/capturas' ? 'captures' : detailRoute ? 'detail' : 'adventure'
   const fromCaptures = detailRoute?.[1] === 'capturas' || gym !== undefined
   const [round, setRound] = useState(0)
   const [attempt, setAttempt] = useState(0)
@@ -470,8 +445,10 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
         </a>
         <nav className="site-nav" aria-label="Navegación principal">
           <a href="#/" aria-current={page === 'adventure' ? 'page' : undefined}>Aventura</a>
+          <a href="#/juegos" className={game ? 'nav-parent' : undefined} aria-current={hash === '#/juegos' ? 'page' : undefined}>Juegos</a>
           <a href="#/equipo" className={page === 'detail' && !fromCaptures ? 'nav-parent' : undefined} aria-current={page === 'team' ? 'page' : undefined}>Mi equipo</a>
           <a href="#/capturas" className={fromCaptures ? 'nav-parent' : undefined} aria-current={page === 'captures' ? 'page' : undefined}>Mis capturas</a>
+          <a href="#/carnet" aria-current={page === 'trainer' ? 'page' : undefined}>Mi carnet</a>
         </nav>
         <div className="score" aria-label={progress.status === 'ready' ? `${completed.length} Pokémon ${completed.length === 1 ? 'capturado' : 'capturados'}` : 'Progreso no disponible'}><span aria-hidden="true">★</span> {progress.status === 'ready' ? completed.length : '–'} <span className="score-label">{completed.length === 1 ? 'capturado' : 'capturados'}</span></div>
       </header>
@@ -590,6 +567,7 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
                 <div className="achievement"><span aria-hidden="true">✓</span> Un nuevo amigo, muchas palabras nuevas.</div>
                 <Confetti />
                 {earnedMedals.map((medal) => <p key={medal} className="new-medal">🏅 ¡Ganaste la medalla: {medal}!</p>)}
+                {earnedMedals.length > 0 && <ParentNote userId={store.userId} />}
                 {openedGyms(completed, request.pokemon).filter((item) => !gymBadges.badges.includes(item.id)).map((item) =>
                   <a key={item.id} className="new-medal" href={`#/gimnasio/${item.id}`}>⚔️ ¡Ya podés desafiar a {item.leader} por la medalla {item.badge}! →</a>)}
                 <CryButton pokemon={request.pokemon} />
@@ -653,7 +631,19 @@ export function Game({ store = localStore }: { store?: ProgressStore }) {
           <a className="team-link" href="#/capturas">← Volver a mis capturas</a>
         </div>
         <GymPage key={gym.id} gym={gym} completed={completed} onWin={() => gymBadges.win(gym.id)}
-          renderFacts={(pokemon) => <PokemonFacts pokemon={pokemon} />} />
+          renderFacts={(pokemon) => <PokemonFacts pokemon={pokemon} />} note={<ParentNote userId={store.userId} />} />
+        </> : page === 'games' || page === 'trainer' ? <>
+        <div className="team-intro">
+          <span className="eyebrow">{page === 'trainer' ? 'TU CARNET' : 'A JUGAR Y LEER'}</span>
+          <h1 ref={teamHeading} tabIndex={-1}>{page === 'trainer' ? 'Mi carnet' : game?.title ?? 'Juegos'}<span>.</span></h1>
+          {page === 'games' && <p>{game?.description ?? 'Elegí un juego. Todos usan los Pokémon que capturaste.'}</p>}
+          <a className="team-link" href={game ? '#/juegos' : '#/'}>← Volver a {game ? 'los juegos' : 'la aventura'}</a>
+        </div>
+        {progress.status !== 'ready' ? <p role="alert">No pudimos leer tu progreso. <a href="#/equipo">Revisalo en Mi equipo</a>.</p>
+          : page === 'trainer' ? <TrainerPage userId={store.userId} completed={completed} badges={gymBadges.badges} />
+          : game ? <GamePlay key={game.id} game={game} completed={completed} companionId={companionId}
+            renderFacts={(pokemon) => <PokemonFacts pokemon={pokemon} />} />
+          : <GameMenu completed={completed} />}
         </> : <>
         <div className="profile-intro">
           <a className="team-link" href={fromCaptures ? '#/capturas' : '#/equipo'}>← Volver a {fromCaptures ? 'mis capturas' : 'mi equipo'}</a>

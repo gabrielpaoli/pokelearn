@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { celebrate, Confetti } from './celebration'
-import { createQuestions } from './pokemon'
+import { createQuestions, shuffle } from './pokemon'
 import type { Pokemon, Question } from './pokemon'
 import { PokemonImage } from './pokemon-image'
 import type { CompletedPokemon } from './progress'
@@ -59,7 +59,7 @@ export function useBadges(userId = 'local') {
   }
 }
 
-function BadgeImage({ gym }: { gym: Gym }) {
+export function BadgeImage({ gym }: { gym: Gym }) {
   return <PokemonImage src={`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/${gym.id}.png`}
     className="badge-image" alt={`Medalla ${gym.badge}`} fallbackText="🏅" fallbackClassName="badge-image" />
 }
@@ -89,12 +89,8 @@ export function BadgeCase({ completed, badges }: { completed: CompletedPokemon[]
 
 type GymQuestion = Question & { entry: CompletedPokemon; asksName: boolean }
 
-function shuffle<T>(items: T[]): T[] {
-  return items.map((item) => ({ item, order: Math.random() })).sort((a, b) => a.order - b.order).map(({ item }) => item)
-}
-
 function gymQuestions(team: CompletedPokemon[], completed: CompletedPokemon[]): GymQuestion[] {
-  const members = shuffle(team)
+  const members = shuffle([...team])
   const names = [...new Set(completed.map((entry) => entry.pokemon.name))]
   return Array.from({ length: QUESTIONS }, (_, index) => {
     const entry = members[index % members.length]!
@@ -111,12 +107,13 @@ function gymQuestions(team: CompletedPokemon[], completed: CompletedPokemon[]): 
   })
 }
 
-function Challenge({ gym, team, completed, onWin, renderFacts }: {
+function Challenge({ gym, team, completed, onWin, renderFacts, note }: {
   gym: Gym
   team: CompletedPokemon[]
   completed: CompletedPokemon[]
   onWin: () => void
   renderFacts: (pokemon: Pokemon) => ReactNode
+  note: ReactNode
 }) {
   const [questions, setQuestions] = useState(() => gymQuestions(team, completed))
   const [index, setIndex] = useState(0)
@@ -140,6 +137,7 @@ function Challenge({ gym, team, completed, onWin, renderFacts }: {
     <BadgeImage gym={gym} />
     <h2>¡Ganaste la medalla {gym.badge}!</h2>
     <p>{gym.leader} te felicita. Leíste y respondiste muy bien.</p>
+    {note}
     <a className="team-link" href="#/capturas">Ver mis medallas →</a>
     <button type="button" className="mode-toggle" onClick={() => {
       setQuestions(gymQuestions(team, completed))
@@ -170,11 +168,12 @@ function Challenge({ gym, team, completed, onWin, renderFacts }: {
   </div>
 }
 
-export function GymPage({ gym, completed, onWin, renderFacts }: {
+export function GymPage({ gym, completed, onWin, renderFacts, note }: {
   gym: Gym
   completed: CompletedPokemon[]
   onWin: () => void
   renderFacts: (pokemon: Pokemon) => ReactNode
+  note: ReactNode
 }) {
   const team = teamFor(gym, completed)
   if (team.length < REQUIRED) {
@@ -184,5 +183,5 @@ export function GymPage({ gym, completed, onWin, renderFacts }: {
       <a className="team-link" href="#/">Ir a capturar →</a>
     </div>
   }
-  return <Challenge gym={gym} team={team} completed={completed} onWin={onWin} renderFacts={renderFacts} />
+  return <Challenge gym={gym} team={team} completed={completed} onWin={onWin} renderFacts={renderFacts} note={note} />
 }

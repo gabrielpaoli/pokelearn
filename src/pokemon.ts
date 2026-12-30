@@ -72,6 +72,9 @@ const habitats: Record<string, string> = {
 const categories = ['Pokémon Semilla', 'Pokémon Ratón', 'Pokémon Dragón', 'Pokémon Pez', 'Pokémon Ave']
 const generations = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
 
+export const colorNames = Object.values(colors)
+export const typeNames = Object.values(types)
+
 export function formatWeight(weight: number): string {
   return `${weight.toLocaleString('es')} kg`
 }
@@ -163,7 +166,7 @@ export interface Question {
   hint: string
 }
 
-function shuffle<T>(choices: T[]): T[] {
+export function shuffle<T>(choices: T[]): T[] {
   for (let index = choices.length - 1; index > 0; index--) {
     const other = Math.floor(Math.random() * (index + 1))
     const current = choices[index]!

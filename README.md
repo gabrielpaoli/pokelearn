@@ -41,6 +41,19 @@ del gimnasio (por ejemplo, agua para Misty) se puede desafiar a su líder:
 medallas ganadas se guardan por cuenta, solo en ese dispositivo, y se borran al
 reiniciar el progreso.
 
+**Juegos** (usan los Pokémon capturados): memotest (desde 3 capturas),
+completá la frase, ordená la oración, trazá las letras con el dedo, leé en voz
+alta y batalla de lectura. Leer en voz alta necesita micrófono y un navegador
+con reconocimiento de voz; el navegador puede enviar el audio a su proveedor y
+a veces no entiende los nombres de Pokémon.
+
+**Mi carnet:** nombre y avatar de la entrenadora, mapa de regiones y un mensaje
+sorpresa de los padres (protegido por una multiplicación) que aparece al ganar
+una medalla. Se guarda solo en ese dispositivo.
+
+**Instalar en el celular:** desde el menú del navegador, «Agregar a la pantalla
+de inicio» (en iPhone, desde Compartir en Safari). Sigue necesitando internet.
+
 Las regiones siguen el orden de las generaciones de PokéAPI: Kanto, Johto,
 Hoenn y las siguientes. Cada especie pertenece a la región principal de la
 generación en que debutó; todas sus formas cuentan allí, incluso si una forma

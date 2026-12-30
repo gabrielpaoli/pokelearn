@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-function lettersOf(word: string): string[] {
+export function lettersOf(word: string): string[] {
   return Array.from(word.normalize('NFC')).filter((char) => /[\p{L}\p{N}]/u.test(char))
 }
 
